@@ -27,4 +27,4 @@ Keep this table complete — one row per module, added as each module ships. No 
 - Lab text, PDFs, diagrams (`*.md`, `*.pdf`) — **CC BY-NC-ND 4.0** ([LICENSE-docs.md](LICENSE-docs.md))
 - **Trademarks:** the CawachLabs name and logo are licensed under neither. Team training? hello@cawachlabs.com
 
-*This course and repo are not affiliated with or endorsed by the zrok or OpenZiti projects or NetFoundry.*
+*This course and repo are not affiliated with or endorsed by the zrok or OpenZiti projects.*
