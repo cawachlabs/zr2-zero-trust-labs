@@ -1,0 +1,23 @@
+# OpenTofu / Terraform
+**/.terraform/
+*.tfstate
+*.tfstate.*
+*.tfplan
+terraform.tfvars
+crash.log
+
+# Keys and secrets - never committed
+*.key
+*.pem
+*.p12
+*.jwt
+.env
+secrets/
+
+# zrok environments and tokens
+.zrok2/
+environment.json
+
+# OS noise
+.DS_Store
+Thumbs.db

@@ -1,0 +1,6 @@
+# Copy this file to terraform.tfvars and fill in your values. terraform.tfvars is never committed.
+subscription_id  = "00000000-0000-0000-0000-000000000000"
+owner            = "yourname"
+dns_prefix       = "zr2-yourname"
+ssh_public_key   = "ssh-ed25519 AAAA... you@laptop"
+allowed_ssh_cidr = "203.0.113.10/32"
