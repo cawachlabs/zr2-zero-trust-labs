@@ -1,0 +1,8 @@
+# Copy to terraform.tfvars (never committed) and fill in. The same values as the M02 peer module.
+subscription_id  = "00000000-0000-0000-0000-000000000000"
+owner            = "your-name"
+ssh_public_key   = "ssh-ed25519 AAAA... you@laptop"
+allowed_ssh_cidr = "203.0.113.25/32"
+
+# Leave off until the lab says to open the OpenZiti controller port.
+# open_controller_port = true
