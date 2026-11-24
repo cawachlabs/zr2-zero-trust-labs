@@ -1,5 +1,5 @@
 variable "subscription_id" {
-  description = "Azure subscription that hosts the lab (the same one as the peer VM)."
+  description = "Azure subscription that hosts the lab."
   type        = string
 }
 
@@ -19,13 +19,13 @@ variable "allowed_ssh_cidr" {
 }
 
 variable "open_controller_port" {
-  description = "Open 1280/tcp (the OpenZiti controller) to the internet. Off until the lab says to turn it on."
+  description = "Open 1280/tcp (the OpenZiti controller) to the internet. zrok clients need it for every share."
   type        = bool
-  default     = false
+  default     = true
 }
 
 variable "location" {
-  description = "Azure region: the same as the peer module's resource group."
+  description = "Azure region for the Docker host."
   type        = string
   default     = "eastus"
 }

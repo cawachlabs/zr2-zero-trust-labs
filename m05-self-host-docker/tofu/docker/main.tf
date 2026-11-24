@@ -1,14 +1,14 @@
 # =============================================================================
 # ZR2 lab — the Docker host (your own zrok instance, M05 to M10)
 #
-# ONE Ubuntu VM that runs the official zrok compose project. It joins the persistent lab resource group and
-# network that the M02 peer module created (rg-zrok-lab-eus-01, vnet-zrok-lab-eus-01), so apply that one first.
+# ONE Ubuntu VM that runs the official zrok compose project, with its own resource group and network, so it does not
+# depend on how you set up the second machine in M02. Everything below is this module's own: destroy removes it all.
 #
 # Inbound, and nothing else:
 #   443/tcp  from any   Caddy: the zrok API, the public shares, the OpenZiti admin site (HTTPS)
 #   3022/tcp from any   the OpenZiti router (direct TLS)
 #   22/tcp   from allowed_ssh_cidr
-#   1280/tcp from any   only when open_controller_port = true (the OpenZiti controller)
+#   1280/tcp from any   the OpenZiti controller: clients need it for every share (open_controller_port)
 # The database, RabbitMQ and the zrok API's own port stay inside the server.
 #
 # IaC builds the machine only; Docker and zrok are installed by hand in the lab.
@@ -41,27 +41,31 @@ locals {
   }
 }
 
-# The resource group and network come from the M02 peer module.
-data "azurerm_resource_group" "lab" {
-  name = "rg-zrok-lab-eus-01"
+resource "azurerm_resource_group" "docker" {
+  name     = "rg-zrok-docker-eus-01"
+  location = var.location
+  tags     = local.common_tags
 }
 
-data "azurerm_virtual_network" "lab" {
-  name                = "vnet-zrok-lab-eus-01"
-  resource_group_name = data.azurerm_resource_group.lab.name
+resource "azurerm_virtual_network" "docker" {
+  name                = "vnet-zrok-docker-eus-01"
+  location            = azurerm_resource_group.docker.location
+  resource_group_name = azurerm_resource_group.docker.name
+  address_space       = ["10.61.0.0/16"]
+  tags                = local.common_tags
 }
 
 resource "azurerm_subnet" "docker" {
   name                 = "snet-docker-eus-01"
-  resource_group_name  = data.azurerm_resource_group.lab.name
-  virtual_network_name = data.azurerm_virtual_network.lab.name
-  address_prefixes     = ["10.60.1.0/24"]
+  resource_group_name  = azurerm_resource_group.docker.name
+  virtual_network_name = azurerm_virtual_network.docker.name
+  address_prefixes     = ["10.61.1.0/24"]
 }
 
 resource "azurerm_network_security_group" "docker" {
   name                = "nsg-zrok-docker-eus-01"
-  location            = data.azurerm_resource_group.lab.location
-  resource_group_name = data.azurerm_resource_group.lab.name
+  location            = azurerm_resource_group.docker.location
+  resource_group_name = azurerm_resource_group.docker.name
   tags                = local.common_tags
 
   security_rule {
@@ -125,8 +129,8 @@ resource "azurerm_subnet_network_security_group_association" "docker" {
 # No Azure DNS label: the server is reached by your own domain.
 resource "azurerm_public_ip" "docker" {
   name                = "pip-zrok-docker-eus-01"
-  location            = data.azurerm_resource_group.lab.location
-  resource_group_name = data.azurerm_resource_group.lab.name
+  location            = azurerm_resource_group.docker.location
+  resource_group_name = azurerm_resource_group.docker.name
   allocation_method   = "Static"
   sku                 = "Standard"
   tags                = local.common_tags
@@ -134,15 +138,15 @@ resource "azurerm_public_ip" "docker" {
 
 resource "azurerm_network_interface" "docker" {
   name                = "nic-zrok-docker-eus-01"
-  location            = data.azurerm_resource_group.lab.location
-  resource_group_name = data.azurerm_resource_group.lab.name
+  location            = azurerm_resource_group.docker.location
+  resource_group_name = azurerm_resource_group.docker.name
   tags                = local.common_tags
 
   ip_configuration {
     name                          = "primary"
     subnet_id                     = azurerm_subnet.docker.id
     private_ip_address_allocation = "Static"
-    private_ip_address            = "10.60.1.10"
+    private_ip_address            = "10.61.1.10"
     public_ip_address_id          = azurerm_public_ip.docker.id
   }
 }
@@ -150,8 +154,8 @@ resource "azurerm_network_interface" "docker" {
 resource "azurerm_linux_virtual_machine" "docker" {
   name                  = "vm-zrok-docker-lab-eus-01"
   computer_name         = "zrok-docker"
-  location              = data.azurerm_resource_group.lab.location
-  resource_group_name   = data.azurerm_resource_group.lab.name
+  location              = azurerm_resource_group.docker.location
+  resource_group_name   = azurerm_resource_group.docker.name
   size                  = var.vm_size
   admin_username        = var.admin_username
   network_interface_ids = [azurerm_network_interface.docker.id]

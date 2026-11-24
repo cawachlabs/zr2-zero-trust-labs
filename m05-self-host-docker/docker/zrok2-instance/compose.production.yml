@@ -15,8 +15,26 @@
 #    one-time setup then failed ("failed to dial amqp broker"), which kept Caddy from starting.
 # 4. Versions. compose.yml has no .env setting for Caddy, PostgreSQL or RabbitMQ. These lines take every version
 #    from .env, so one file holds them all.
+# 5. The frontend token. zrok2-init runs again on every "docker compose up -d". On a re-run it reads the existing
+#    frontend token from a table and gets the border character "│", then writes it into frontend.yaml. The frontend
+#    reads that file at its next restart and loads 0 names: every public share answers 404. The wrapper keeps the
+#    token from before the run and puts it back if the run broke it; everything else zrok2-init does is unchanged.
 
 services:
+  zrok2-init:
+    entrypoint:
+      - /bin/bash
+      - -c
+      - |
+        f=/var/lib/zrok2/config/frontend.yaml
+        good='^frontend_token: [A-Za-z0-9]+$$'
+        old=$$(grep -E "$$good" "$$f" 2>/dev/null | cut -d' ' -f2)
+        /bin/bash /bootstrap/entrypoint-init.bash || exit $$?
+        if [ -n "$$old" ] && ! grep -qE "$$good" "$$f"; then
+          sed -i "s/^frontend_token: .*/frontend_token: $$old/" "$$f"
+          echo "compose.production.yml: kept frontend token $$old (the re-run wrote a table border instead)"
+        fi
+
   ziti-controller:
     ports: !override
       - "0.0.0.0:${ZITI_CTRL_PORT:-1280}:${ZITI_CTRL_PORT:-1280}"
