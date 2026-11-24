@@ -1,0 +1,41 @@
+# zrok instance — our additions, loaded after zrok's compose.yml and compose.caddy.yml.
+# List it last in COMPOSE_FILE in .env:
+#   COMPOSE_FILE=compose.yml:compose.caddy.yml:compose.production.yml
+#
+# Each change below fixes something measured on zrok v2.0.11's own files (M05 field build, 2026-11-24):
+#
+# 1. The OpenZiti controller port. Clients connect to it directly for every share (with it closed, a share fails
+#    with "no apiSession"). Caddy cannot carry it, and compose.caddy.yml binds it to this server only.
+# 2. Caddy, built once. compose.caddy.yml compiles Caddy with the DNS plugin at every container start (3.5 minutes
+#    on 2 CPUs, internet needed) and runs it from the builder image, which keeps certificates inside the container:
+#    every recreated container asked Let's Encrypt for a new certificate (5 per week allowed for the same name).
+#    Here the image is built once, the official Caddy image way: the builder makes the binary, the regular
+#    image runs it and keeps certificates in the caddy-data volume.
+# 3. RabbitMQ healthy only when its ports accept connections. "ping" passed before port 5672 did, and zrok's
+#    one-time setup then failed ("failed to dial amqp broker"), which kept Caddy from starting.
+# 4. Versions. compose.yml has no .env setting for Caddy, PostgreSQL or RabbitMQ. These lines take every version
+#    from .env, so one file holds them all.
+
+services:
+  ziti-controller:
+    ports: !override
+      - "0.0.0.0:${ZITI_CTRL_PORT:-1280}:${ZITI_CTRL_PORT:-1280}"
+
+  caddy:
+    image: zrok-caddy:${CADDY_VERSION:?Set CADDY_VERSION in .env}-${CADDY_DNS_PLUGIN:?Set CADDY_DNS_PLUGIN in .env}-${CADDY_DNS_PLUGIN_VERSION:?Set CADDY_DNS_PLUGIN_VERSION in .env}
+    build:
+      dockerfile_inline: |
+        FROM caddy:${CADDY_VERSION}-builder AS builder
+        RUN xcaddy build --with github.com/caddy-dns/${CADDY_DNS_PLUGIN}@${CADDY_DNS_PLUGIN_VERSION}
+        FROM caddy:${CADDY_VERSION}
+        COPY --from=builder /usr/bin/caddy /usr/bin/caddy
+    command:
+      - exec caddy run --config /etc/caddy/Caddyfile --adapter caddyfile
+
+  postgresql:
+    image: postgres:${POSTGRES_TAG:?Set POSTGRES_TAG in .env}
+
+  rabbitmq:
+    image: rabbitmq:${RABBITMQ_TAG:?Set RABBITMQ_TAG in .env}
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_port_connectivity"]
