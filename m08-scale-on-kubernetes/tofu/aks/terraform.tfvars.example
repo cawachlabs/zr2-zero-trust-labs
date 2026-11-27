@@ -1,0 +1,4 @@
+# Copy to terraform.tfvars (never committed) and fill in. allowed_api_cidr = your public internet address + /32.
+subscription_id  = "00000000-0000-0000-0000-000000000000"
+owner            = "your-name"
+allowed_api_cidr = "203.0.113.25/32"
