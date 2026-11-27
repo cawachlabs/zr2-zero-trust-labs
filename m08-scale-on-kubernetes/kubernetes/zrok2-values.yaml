@@ -1,0 +1,51 @@
+# =============================================================================
+# ZR2 M08 — values for the zrok chart (openziti/zrok2 1.0.0)
+#
+# What this file sets:
+#   - the zrok version (the chart's default is 2.0.0; the course runs 2.0.11, like the Docker server)
+#   - the zone: shares are <name>.k8s.example.com, the API and console zrok2.k8s.example.com
+#   - where the OpenZiti controller is: its in-cluster service, on 443
+#   - two ingresses through Traefik, both using the wildcard certificate k8s-wildcard-tls
+#   - the database user and name (the server's address comes from OpenTofu at install)
+#
+# Three values are given at install with --set, from PowerShell variables, never typed on screen: ziti.password (the
+# OpenZiti admin password), postgresql.password and rabbitmq.url (it holds RabbitMQ's password). The chart writes all
+# three into its configuration (ConfigMap zrok2-config): treat the cluster's access as you treat the passwords.
+#
+# Replace k8s.example.com with your zone.
+# Install: see the lab guide (helm install zrok2 openziti/zrok2 --version 1.0.0 --namespace zrok2 --values zrok2-values.yaml --set …)
+# Sources: the chart's values.yaml, README ("TLS with Traefik Ingress"), values-ingress-traefik.yaml and templates
+# (github.com/openziti/helm-charts, charts/zrok2); zrok docs self-hosting/deployment/kubernetes.mdx (github.com/openziti/zrok).
+# =============================================================================
+image:
+  tag: "2.0.11"
+
+dnsZone: k8s.example.com
+
+ziti:
+  advertisedHost: ziti-controller-client.ziti.svc.cluster.local
+  advertisedPort: "443"
+  ca_cert_configmap: ziti-controller-ctrl-plane-cas
+
+controller:
+  ingress:
+    enabled: true
+    scheme: https
+    className: traefik
+    hosts:
+      - zrok2.k8s.example.com
+    tls:
+      - secretName: k8s-wildcard-tls
+
+frontend:
+  ingress:
+    enabled: true
+    scheme: https
+    className: traefik
+    tls:
+      - secretName: k8s-wildcard-tls
+
+postgresql:
+  port: 5432
+  database: zrok2
+  username: zrok2

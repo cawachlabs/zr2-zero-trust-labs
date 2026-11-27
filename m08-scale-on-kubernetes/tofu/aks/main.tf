@@ -3,11 +3,16 @@
 #
 # Its own resource group and network, so destroy removes all of it and nothing else (the Docker host of M05–M07 is
 # not touched):
-#   vnet-zrok-m08-eus-01      10.62.0.0/16
-#     snet-aks-eus-01         10.62.1.0/24   the cluster's nodes (pods use a private overlay range)
-#     snet-db-eus-01          10.62.2.0/24   the database, delegated to Azure Database for PostgreSQL
-#   aks-zrok-lab-eus-01       two nodes, Azure CNI overlay, the API open only to allowed_api_cidr
-#   psql-zrok-m08-eus-<id>    PostgreSQL 16, private access only: no public address, reachable from this network
+#   vnet-zrok-m08-eus2-01     10.62.0.0/16
+#     snet-aks-eus2-01        10.62.1.0/24   the cluster's nodes (pods use a private overlay range)
+#     snet-db-eus2-01         10.62.2.0/24   the database, delegated to Azure Database for PostgreSQL
+#   aks-zrok-lab-eus2-01      two nodes, Azure CNI overlay, the API open only to allowed_api_cidr
+#   psql-zrok-m08-eus2-<id>   PostgreSQL 16, private access only: no public address, reachable from this network
+#
+# Region: East US 2. Azure can close a region to new databases for a subscription ("Provisioning is restricted in this
+# region") — East US is closed to ours. Check yours before you plan:
+#   az postgres flexible-server list-skus --location eastus2 --query "[0].reason"
+# An empty answer means the region is open. Another region: change var.location (the names here end in eus2).
 #
 # The zrok chart connects to PostgreSQL with sslmode=disable and has no setting to change it, so the database allows
 # plain connections (require_secure_transport = off) — which is why it has no public address at all.
@@ -49,7 +54,7 @@ locals {
 }
 
 resource "azurerm_resource_group" "aks" {
-  name     = "rg-zrok-m08-aks-eus-01"
+  name     = "rg-zrok-m08-aks-eus2-01"
   location = var.location
   tags     = local.common_tags
 }
@@ -59,7 +64,7 @@ resource "azurerm_resource_group" "aks" {
 # =============================================================================
 
 resource "azurerm_virtual_network" "aks" {
-  name                = "vnet-zrok-m08-eus-01"
+  name                = "vnet-zrok-m08-eus2-01"
   location            = azurerm_resource_group.aks.location
   resource_group_name = azurerm_resource_group.aks.name
   address_space       = ["10.62.0.0/16"]
@@ -67,17 +72,19 @@ resource "azurerm_virtual_network" "aks" {
 }
 
 resource "azurerm_subnet" "aks" {
-  name                 = "snet-aks-eus-01"
+  name                 = "snet-aks-eus2-01"
   resource_group_name  = azurerm_resource_group.aks.name
   virtual_network_name = azurerm_virtual_network.aks.name
   address_prefixes     = ["10.62.1.0/24"]
 }
 
 resource "azurerm_subnet" "db" {
-  name                 = "snet-db-eus-01"
+  name                 = "snet-db-eus2-01"
   resource_group_name  = azurerm_resource_group.aks.name
   virtual_network_name = azurerm_virtual_network.aks.name
   address_prefixes     = ["10.62.2.0/24"]
+  # Azure's database service adds this endpoint to the subnet itself; written here so a later plan never removes it.
+  service_endpoints = ["Microsoft.Storage"]
 
   delegation {
     name = "postgresql"
@@ -93,7 +100,7 @@ resource "azurerm_subnet" "db" {
 # =============================================================================
 
 resource "azurerm_kubernetes_cluster" "aks" {
-  name                = "aks-zrok-lab-eus-01"
+  name                = "aks-zrok-lab-eus2-01"
   location            = azurerm_resource_group.aks.location
   resource_group_name = azurerm_resource_group.aks.name
   dns_prefix          = "aks-zrok-lab"
@@ -124,7 +131,7 @@ resource "azurerm_kubernetes_cluster" "aks" {
     authorized_ip_ranges = [var.allowed_api_cidr]
   }
 
-  # Nodes take addresses from snet-aks-eus-01, pods from a private overlay range; the service range is written out so
+  # Nodes take addresses from snet-aks-eus2-01, pods from a private overlay range; the service range is written out so
   # it can never overlap the network above.
   network_profile {
     network_plugin      = "azure"
@@ -177,7 +184,7 @@ resource "azurerm_private_dns_zone_virtual_network_link" "db" {
 }
 
 resource "azurerm_postgresql_flexible_server" "db" {
-  name                          = "psql-zrok-m08-eus-${random_string.db.result}"
+  name                          = "psql-zrok-m08-eus2-${random_string.db.result}"
   location                      = azurerm_resource_group.aks.location
   resource_group_name           = azurerm_resource_group.aks.name
   version                       = "16"
@@ -189,12 +196,8 @@ resource "azurerm_postgresql_flexible_server" "db" {
   administrator_login           = "zrok2"
   administrator_password        = random_password.db.result
   backup_retention_days         = 7
+  zone                          = var.db_zone
   tags                          = local.common_tags
-
-  # Azure picks the zone; left as it is, a later plan would try to change it back.
-  lifecycle {
-    ignore_changes = [zone]
-  }
 
   depends_on = [azurerm_private_dns_zone_virtual_network_link.db]
 }

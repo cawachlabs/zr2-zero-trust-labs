@@ -1,0 +1,37 @@
+# =============================================================================
+# ZR2 M08 — values for the OpenZiti controller chart (openziti/ziti-controller 3.4.1, OpenZiti 2.0.8)
+#
+# One controller (standalone). Its client API — which also carries the management API and the routers' control
+# connection — is published on 443 through Traefik with TLS passthrough: Traefik reads only the name the client asks
+# for (SNI) and forwards the encrypted connection untouched, because the controller checks client certificates itself.
+#
+# Its name is one level deeper than the shares (ctrl.ziti.k8s.example.com, not ziti.k8s.example.com): zrok's wildcard
+# ingress *.k8s.example.com would otherwise take the name, because Traefik matches an HTTPS route before a passthrough
+# route (Traefik v3.8 pkg/server/router/tcp/router.go, ServeTCP). The one DNS record *.k8s covers deeper names too.
+#
+# Replace k8s.example.com with your zone.
+# Install: helm install ziti-controller openziti/ziti-controller --version 3.4.1 --namespace ziti --values ziti-controller-values.yaml
+# Sources: the chart's README ("New Installation: Standalone", "Traefik IngressRouteTCP Example") and its
+# values-traefik-ingressroutetcp.yaml (github.com/openziti/helm-charts, charts/ziti-controller).
+# =============================================================================
+cluster:
+  mode: standalone
+
+clientApi:
+  advertisedHost: ctrl.ziti.k8s.example.com
+  advertisedPort: 443
+  service:
+    enabled: true
+    type: ClusterIP
+  traefikTcpRoute:
+    enabled: true
+    entryPoints:
+      - websecure
+
+# The management API and the control plane share the client API's listener (the chart's default).
+managementApi:
+  service:
+    enabled: false
+ctrlPlane:
+  service:
+    enabled: false

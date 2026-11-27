@@ -14,13 +14,13 @@ variable "allowed_api_cidr" {
 }
 
 variable "location" {
-  description = "Azure region for the cluster and the database."
+  description = "Azure region for the cluster and the database. It must offer PostgreSQL Flexible Server to your subscription (East US does not offer it to ours)."
   type        = string
-  default     = "eastus"
+  default     = "eastus2"
 }
 
 variable "kubernetes_version" {
-  description = "Kubernetes version, pinned (az aks get-versions -l eastus lists what AKS offers)."
+  description = "Kubernetes version, pinned (az aks get-versions -l eastus2 lists what AKS offers)."
   type        = string
   default     = "1.36.5"
 }
@@ -38,9 +38,15 @@ variable "vm_size" {
 }
 
 variable "db_sku" {
-  description = "Database size: the smallest burstable one is enough for a lab."
+  description = "Database size: the smallest General Purpose one (2 vCPU). The burstable B1ms would do for a lab, but East US 2 refused it twice (SkuNotAvailable)."
   type        = string
-  default     = "B_Standard_B1ms"
+  default     = "GP_Standard_D2ds_v5"
+}
+
+variable "db_zone" {
+  description = "Availability zone for the database (1, 2 or 3). If the apply fails with SkuNotAvailable, try another zone or size."
+  type        = string
+  default     = "1"
 }
 
 variable "assign_subnet_role" {

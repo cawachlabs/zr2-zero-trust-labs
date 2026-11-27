@@ -1,0 +1,22 @@
+# =============================================================================
+# ZR2 M08 — values for the OpenZiti router chart (openziti/ziti-router 3.0.5, OpenZiti 2.0.8)
+#
+# One public router. Clients (the zrok frontend, the peer VM) reach its edge listener on router.ziti.<zone>:443 through
+# Traefik with TLS passthrough, like the controller (one level deeper than the shares, for the same reason). The
+# enrollment token comes from the controller and is passed at install.
+#
+# Replace k8s.example.com with your zone.
+# Install: helm install ziti-router openziti/ziti-router --version 3.0.5 --namespace ziti --values ziti-router-values.yaml --set-file enrollmentJwt=router1.jwt
+# Sources: the chart's README ("Public Router", "Ingress TLS Passthrough") and its values-traefik-ingressroutetcp.yaml
+# (github.com/openziti/helm-charts, charts/ziti-router).
+# =============================================================================
+edge:
+  advertisedHost: router.ziti.k8s.example.com
+  advertisedPort: 443
+  service:
+    enabled: true
+    type: ClusterIP
+  traefikTcpRoute:
+    enabled: true
+    entryPoints:
+      - websecure

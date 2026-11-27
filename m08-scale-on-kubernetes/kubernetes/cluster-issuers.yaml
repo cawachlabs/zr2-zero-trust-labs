@@ -1,0 +1,45 @@
+# =============================================================================
+# ZR2 M08 — Let's Encrypt for the cluster (cert-manager ClusterIssuers)
+#
+# Two issuers that prove you own the domain through Cloudflare DNS (a DNS-01 challenge: the only kind that can issue a
+# wildcard certificate). Both read the Cloudflare token from the Secret `cloudflare-api-token` (key `api-token`) in the
+# cert-manager namespace — the lab creates it from a hidden prompt, so the token is never on screen.
+#
+#   letsencrypt-staging   test certificates, not trusted by browsers — use it until everything works
+#   letsencrypt           real certificates — Let's Encrypt allows 5 per week for the same names
+#
+# Apply: kubectl apply -f cluster-issuers.yaml
+# Sources: cert-manager docs "ACME DNS01 — Cloudflare" (github.com/cert-manager/website, content/docs/configuration/acme/
+# dns01/cloudflare.md); Let's Encrypt staging endpoint (letsencrypt.org/docs/staging-environment).
+# =============================================================================
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: letsencrypt-staging
+spec:
+  acme:
+    server: https://acme-staging-v02.api.letsencrypt.org/directory
+    privateKeySecretRef:
+      name: letsencrypt-staging-account-key
+    solvers:
+      - dns01:
+          cloudflare:
+            apiTokenSecretRef:
+              name: cloudflare-api-token
+              key: api-token
+---
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: letsencrypt
+spec:
+  acme:
+    server: https://acme-v02.api.letsencrypt.org/directory
+    privateKeySecretRef:
+      name: letsencrypt-account-key
+    solvers:
+      - dns01:
+          cloudflare:
+            apiTokenSecretRef:
+              name: cloudflare-api-token
+              key: api-token

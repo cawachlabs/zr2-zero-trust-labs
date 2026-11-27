@@ -1,0 +1,70 @@
+# =============================================================================
+# ZR2 M08 — RabbitMQ inside the cluster, for named shares
+#
+# zrok's controller announces named shares to the frontends through RabbitMQ (the "dynamic proxy"). The zrok chart
+# ships no RabbitMQ, so this is one small deployment of the official image — the same version as the Docker server —
+# reachable only inside the cluster (rabbitmq.zrok2.svc, port 5672). Its user and password come from the Secret
+# `rabbitmq` (keys username, password), which the lab creates first. No volume: nothing here needs to survive a restart.
+#
+# Apply: kubectl apply -f rabbitmq.yaml
+# Sources: the RabbitMQ image's documentation, "Setting default user and password" (hub.docker.com/_/rabbitmq;
+# github.com/docker-library/docs, rabbitmq/content.md); the zrok2 chart's values.yaml ("rabbitmq … Required for named
+# public shares").
+# =============================================================================
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: rabbitmq
+  namespace: zrok2
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: rabbitmq
+  template:
+    metadata:
+      labels:
+        app: rabbitmq
+    spec:
+      containers:
+        - name: rabbitmq
+          image: rabbitmq:3.13.7-management-alpine
+          ports:
+            - name: amqp
+              containerPort: 5672
+          env:
+            - name: RABBITMQ_DEFAULT_USER
+              valueFrom:
+                secretKeyRef:
+                  name: rabbitmq
+                  key: username
+            - name: RABBITMQ_DEFAULT_PASS
+              valueFrom:
+                secretKeyRef:
+                  name: rabbitmq
+                  key: password
+          readinessProbe:
+            exec:
+              command: ["rabbitmq-diagnostics", "-q", "check_port_connectivity"]
+            initialDelaySeconds: 10
+            periodSeconds: 10
+            timeoutSeconds: 10
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              memory: 512Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: rabbitmq
+  namespace: zrok2
+spec:
+  selector:
+    app: rabbitmq
+  ports:
+    - name: amqp
+      port: 5672
+      targetPort: amqp

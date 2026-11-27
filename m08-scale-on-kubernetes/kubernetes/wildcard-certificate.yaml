@@ -1,0 +1,26 @@
+# =============================================================================
+# ZR2 M08 — one wildcard certificate for every name in the zone (cert-manager Certificate)
+#
+# *.k8s.example.com covers the zrok API (zrok2.k8s.example.com) and every public share (<name>.k8s.example.com). The
+# OpenZiti names (ctrl.ziti., router.ziti.) do not use it: Traefik passes their TLS through untouched.
+# cert-manager keeps the certificate and its key in the Secret `k8s-wildcard-tls` in the zrok2 namespace, where the
+# zrok chart's two ingresses read it, and renews it before it expires.
+#
+# Replace k8s.example.com with your zone (the lab does it for every file in this folder in one step).
+# Start with issuerRef letsencrypt-staging; switch to letsencrypt once the staging certificate is Ready.
+# Apply: kubectl apply -f wildcard-certificate.yaml
+# Sources: cert-manager docs "Certificate resource" (github.com/cert-manager/website, content/docs/usage/certificate.md);
+# the zrok2 chart's values-gateway-traefik.yaml (github.com/openziti/helm-charts, charts/zrok2) — its wildcard example.
+# =============================================================================
+apiVersion: cert-manager.io/v1
+kind: Certificate
+metadata:
+  name: k8s-wildcard
+  namespace: zrok2
+spec:
+  secretName: k8s-wildcard-tls
+  dnsNames:
+    - "*.k8s.example.com"
+  issuerRef:
+    kind: ClusterIssuer
+    name: letsencrypt-staging
