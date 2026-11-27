@@ -28,7 +28,7 @@ terraform {
   required_providers {
     azurerm = {
       source  = "hashicorp/azurerm"
-      version = "~> 4.0"
+      version = "~> 5.15"
     }
     random = {
       source  = "hashicorp/random"
@@ -83,8 +83,11 @@ resource "azurerm_subnet" "db" {
   resource_group_name  = azurerm_resource_group.aks.name
   virtual_network_name = azurerm_virtual_network.aks.name
   address_prefixes     = ["10.62.2.0/24"]
+
   # Azure's database service adds this endpoint to the subnet itself; written here so a later plan never removes it.
-  service_endpoints = ["Microsoft.Storage"]
+  service_endpoint {
+    service = "Microsoft.Storage"
+  }
 
   delegation {
     name = "postgresql"
@@ -120,6 +123,11 @@ resource "azurerm_kubernetes_cluster" "aks" {
     upgrade_settings {
       max_surge = "10%"
     }
+  }
+
+  # Required since azurerm 5: Manual (the default) means the cluster's machines are the node pool written above.
+  node_provisioning_profile {
+    mode = "Manual"
   }
 
   identity {
@@ -176,11 +184,10 @@ resource "azurerm_private_dns_zone" "db" {
 }
 
 resource "azurerm_private_dns_zone_virtual_network_link" "db" {
-  name                  = "link-zrok-m08-db"
-  private_dns_zone_name = azurerm_private_dns_zone.db.name
-  resource_group_name   = azurerm_resource_group.aks.name
-  virtual_network_id    = azurerm_virtual_network.aks.id
-  tags                  = local.common_tags
+  name                = "link-zrok-m08-db"
+  private_dns_zone_id = azurerm_private_dns_zone.db.id
+  virtual_network_id  = azurerm_virtual_network.aks.id
+  tags                = local.common_tags
 }
 
 resource "azurerm_postgresql_flexible_server" "db" {
