@@ -1,0 +1,79 @@
+# zrok instance — backups with docker-volume-backup (github.com/offen/docker-volume-backup, MPL-2.0).
+# Loaded after compose.production.yml. Add it last in COMPOSE_FILE in .env:
+#   COMPOSE_FILE=compose.yml:compose.caddy.yml:compose.production.yml:compose.backup.yml
+#
+# zrok's state lives in eight Docker volumes: the zrok store (PostgreSQL), zrok's settings and its frontend identity,
+# the OpenZiti controller (settings, certificates, database), the router, RabbitMQ, InfluxDB and Caddy's
+# certificates. A database copied while its program runs may not be consistent, so the backup is cold:
+#   - every service labeled docker-volume-backup.stop-during-backup=true is stopped, the volumes (plus .env and the
+#     Caddyfile) are packed into one file in ~/backups, and the services are started again;
+#   - it runs every day at 03:00 (UTC), and on demand with:  docker compose exec backup backup
+#   - backups older than 7 days are deleted.
+# The file holds every secret of the instance (.env, the database, the certificates): keep it like a password.
+# Shares are down while the services are stopped.
+#
+# Restore (the tool has no restore command; its guide unpacks the file into empty volumes):
+#   docker compose down --volumes                         # remove the containers and every volume
+#   docker compose create                                 # empty volumes
+#   docker compose run --rm restore <file in ~/backups>   # unpack the backup into them
+#   docker compose up -d
+# On a new server, take .env and the Caddyfile out of the file first (they are in backup/files/).
+
+services:
+  backup:
+    image: offen/docker-volume-backup:${BACKUP_TAG:-v2.50.1}
+    restart: unless-stopped
+    environment:
+      BACKUP_FILENAME: zrok2-%Y%m%d-%H%M%S.tar.gz
+      BACKUP_LATEST_SYMLINK: latest.tar.gz
+      BACKUP_CRON_EXPRESSION: "0 3 * * *"
+      BACKUP_RETENTION_DAYS: "7"
+      BACKUP_PRUNING_PREFIX: zrok2-
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - ${HOME}/backups:/archive
+      - ./.env:/backup/files/.env:ro
+      - ./Caddyfile:/backup/files/Caddyfile:ro
+      - pg-data:/backup/volumes/pg-data:ro
+      - zrok2-config:/backup/volumes/zrok2-config:ro
+      - ziti-ctrl-data:/backup/volumes/ziti-ctrl-data:ro
+      - ziti-router-data:/backup/volumes/ziti-router-data:ro
+      - rabbitmq-data:/backup/volumes/rabbitmq-data:ro
+      - influx-data:/backup/volumes/influx-data:ro
+      - caddy-data:/backup/volumes/caddy-data:ro
+      - caddy-config:/backup/volumes/caddy-config:ro
+
+  restore:
+    image: offen/docker-volume-backup:${BACKUP_TAG:-v2.50.1}
+    profiles: [restore]
+    entrypoint: ["sh", "-c", "tar -xzf \"/archive/$$1\" -C / && echo \"Restored 8 volumes from $$1\"", "restore"]
+    volumes:
+      - ${HOME}/backups:/archive:ro
+      - pg-data:/backup/volumes/pg-data
+      - zrok2-config:/backup/volumes/zrok2-config
+      - ziti-ctrl-data:/backup/volumes/ziti-ctrl-data
+      - ziti-router-data:/backup/volumes/ziti-router-data
+      - rabbitmq-data:/backup/volumes/rabbitmq-data
+      - influx-data:/backup/volumes/influx-data
+      - caddy-data:/backup/volumes/caddy-data
+      - caddy-config:/backup/volumes/caddy-config
+
+  # The services stopped during a backup (the one-time setup containers do not run, so they need no label).
+  postgresql:
+    labels: [docker-volume-backup.stop-during-backup=true]
+  rabbitmq:
+    labels: [docker-volume-backup.stop-during-backup=true]
+  influxdb:
+    labels: [docker-volume-backup.stop-during-backup=true]
+  ziti-controller:
+    labels: [docker-volume-backup.stop-during-backup=true]
+  ziti-router:
+    labels: [docker-volume-backup.stop-during-backup=true]
+  zrok2-controller:
+    labels: [docker-volume-backup.stop-during-backup=true]
+  zrok2-frontend:
+    labels: [docker-volume-backup.stop-during-backup=true]
+  zrok2-metrics-bridge:
+    labels: [docker-volume-backup.stop-during-backup=true]
+  caddy:
+    labels: [docker-volume-backup.stop-during-backup=true]
